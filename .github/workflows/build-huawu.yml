@@ -8,6 +8,22 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
+  display-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise localized ImGui controls
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 dependencies/imgui
+          python3 dev/apply_huawu_i18n.py
+          imgui=dependencies/imgui
+          g++ -std=c++17 -I"$imgui" "$imgui"/{imgui,imgui_draw,imgui_widgets,imgui_tables}.cpp dev/test_huawu.cpp -o test_huawu
+          ./test_huawu
   build:
     runs-on: windows-latest
     timeout-minutes: 55
