@@ -1,0 +1,53 @@
+name: Build Huawu REFramework 01481
+on:
+  workflow_dispatch:
+  push:
+    branches: [huawu-zh-01481]
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source and apply Simplified Chinese UI
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor 186a3435b7ce4ff4ac270aa9f9605436c7836786 HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Nightly 01481 base missing" }
+          python -X utf8 dev/apply_huawu_i18n.py
+      - name: Audit direct struct field access
+        run: |
+          pip install libclang
+          python dev/audit_direct_access_clang.py
+      - name: Configure
+        env:
+          CL: /utf-8
+        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DCMAKE_BUILD_TYPE=Release -DDEVELOPER_MODE=ON "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+      - name: Build
+        env:
+          CL: /utf-8
+        run: cmake --build build --config Release --target REFramework
+      - name: Verify DLL and stage only desktop files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package | Out-Null
+          Copy-Item build/bin/REFramework/dinput8.dll package/dinput8.dll
+          python -X utf8 dev/verify_huawu_dll.py package/dinput8.dll
+          if ($LASTEXITCODE -ne 0) { throw "DLL verification failed" }
+          Set-Content -Path package/reframework_revision.txt -Value $env:GITHUB_SHA -Encoding ascii
+          $hash = (Get-FileHash package/dinput8.dll -Algorithm SHA256).Hash
+          "DLL SHA256 $hash" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          Write-Host "DLL SHA256 $hash"
+      - uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1
+        with:
+          name: REFramework-Huawu-01481
+          path: package/
+          if-no-files-found: error
